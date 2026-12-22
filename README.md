@@ -32,6 +32,8 @@ retrace daemon --snapshot <dir> --map <old> <new> [--apply]
 retrace-gui gui
 ```
 
+The window runs Copy snapshot, Scan, batch processing and poll reprioritization on a worker thread, so it stays responsive while a large snapshot is scanned. The status row shows a running indicator, and the Queued and Updated counts update after each batch.
+
 Build the window with `dub build -c windowed` (set `VELLO_BRIDGE_DIR` to the vello_bridge release folder). `RETRACE_SNAPSHOT` sets the snapshot folder shown in the window.
 
 ## Logo

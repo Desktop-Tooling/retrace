@@ -6,6 +6,7 @@ import dui;
 import retrace.engine;
 import retrace.paths;
 import retrace.queue;
+import retrace.worker;
 import std.file : exists;
 import std.algorithm : canFind;
 import std.format : format;
@@ -32,6 +33,11 @@ struct RetraceSession
     bool clockStarted;
     long lastTickMs;
     size_t batchesRun;
+    size_t skipped;
+    RetraceWorker worker;
+    ulong seenGeneration;
+    bool workerBusy;
+    string activity;
 
     void bump() @safe { rev = rev.value + 1; }
     void delegate() @safe onToggleTheme;
@@ -53,6 +59,9 @@ void initRetraceSession(ref RetraceSession s) @trusted
     s.rev = State!ulong(0);
     s.queue.batchSize = 15;
     s.rules = [makeRule(s.oldPath.value, s.newPath.value)];
+    s.worker = new RetraceWorker();
+    s.worker.start();
+    s.activity = "Idle.";
 }
 
 void bindRetraceStates(ref DuiApp app, ref RetraceSession s) @trusted
@@ -78,37 +87,30 @@ void wireRetraceActions(ref RetraceSession s) @trusted
 private void doSnapshot() @trusted
 {
     auto s = gSession;
-    try
+    if (s.worker.busy())
     {
-        auto n = makeSnapshot(s.snapshotDir.value);
-        s.statusMsg = format("Snapshot copied %u store files (sources read-only).", n);
+        s.statusMsg = "Busy. Wait for the current step to finish.";
+        s.bump();
+        return;
     }
-    catch (Exception e) s.statusMsg = "Snapshot failed: " ~ e.msg;
+    s.worker.requestSnapshot(s.snapshotDir.value);
+    s.statusMsg = "Copying snapshot in the background...";
     s.bump();
 }
 
 private void doScan() @trusted
 {
     auto s = gSession;
-    if (!exists(s.snapshotDir.value))
+    if (s.worker.busy())
     {
-        s.statusMsg = "No snapshot yet. Click Copy snapshot first.";
+        s.statusMsg = "Busy. Wait for the current step to finish.";
         s.bump();
         return;
     }
+    s.running = false;
     s.rules = [makeRule(s.oldPath.value, s.newPath.value)];
-    s.items = scanSnapshot(s.snapshotDir.value, s.rules);
-    s.queue = JobQueue.init;
-    s.queue.batchSize = 15;
-    size_t skipped = 0;
-    foreach (k, it; s.items)
-    {
-        if (it.store.canFind("skipped")) { skipped++; continue; }
-        s.queue.add(it.store, it.container ~ "#" ~ it.location ~ "#" ~ it.path ~ "#" ~ to!string(k), it.path, it.newPath, k);
-    }
-    s.batchesRun = 0;
-    s.statusMsg = format("Found %u stale reference(s). Queued in batches of %u.%s", s.items.length - skipped, s.queue.batchSize,
-        skipped ? format(" Skipped %u database(s) over 512 MB.", skipped) : "");
+    s.worker.requestScan(s.snapshotDir.value, s.rules);
+    s.statusMsg = "Scanning in the background...";
     s.bump();
 }
 
@@ -116,8 +118,13 @@ private void doPoll() @trusted
 {
     auto s = gSession;
     if (!s.pollPath.value.length) return;
-    auto n = prioritize(s.queue, s.pollPath.value);
-    s.statusMsg = format("Poll moved %u job(s) and their subtree to the front.", n);
+    if (s.worker.busy())
+    {
+        s.statusMsg = "Busy. Wait for the current step to finish.";
+        s.bump();
+        return;
+    }
+    s.worker.requestPoll(s.pollPath.value);
     s.bump();
 }
 
@@ -126,29 +133,62 @@ private void doStart() @trusted
     auto s = gSession;
     s.running = !s.running.value;
     if (!s.clockStarted) { s.clock = StopWatch(AutoStart.yes); s.clockStarted = true; }
-    s.lastTickMs = s.clock.peek.total!"msecs";
+    // Run the first batch right away instead of waiting a second.
+    s.lastTickMs = s.clock.peek.total!"msecs" - 1000;
+    if (s.running.value && s.queue.jobs.length == 0)
+        s.statusMsg = "Nothing queued. Click Scan first.";
+    else
+        s.statusMsg = s.running.value ? "Running in the background." : "Paused.";
     s.bump();
 }
 
-/// Background schedule: one batch of 10-20 per second while running.
+/// UI-thread tick: collect finished worker results, and while running ask the worker for one
+/// batch per second. Never blocks on scanning or rewriting.
 void tickRetrace(ref RetraceSession s) @trusted
 {
+    if (s.worker is null) return;
+    auto v = s.worker.view();
+    if (v.generation != s.seenGeneration)
+    {
+        s.seenGeneration = v.generation;
+        s.workerBusy = v.busy;
+        if (!v.busy)
+        {
+            s.items = v.items;
+            s.queue = v.queue;
+            s.batchesRun = v.batchesRun;
+            s.skipped = v.skipped;
+            s.statusMsg = v.activity;
+            if (s.running.value && s.queue.pendingCount() == 0)
+                s.running = false;
+        }
+        s.activity = v.activity;
+        s.bump();
+    }
     if (!s.running.value || !s.clockStarted) return;
+    if (v.busy) return;
     auto now = s.clock.peek.total!"msecs";
     if (now - s.lastTickMs < 1000) return;
-    s.lastTickMs = now;
     if (s.queue.pendingCount() == 0)
     {
         s.running = false;
-        s.statusMsg = "Queue finished.";
         s.bump();
         return;
     }
-    auto r = runBatches(s.queue, s.items, s.rules, s.dryRun.value, 1);
-    s.batchesRun += r.batches;
-    s.statusMsg = format("%s batch %u: done %u, pending %u.", s.dryRun.value ? "Dry-run" : "Applied",
-        s.batchesRun, s.queue.doneCount(), s.queue.pendingCount());
-    s.bump();
+    if (s.worker.requestBatch(s.dryRun.value))
+        s.lastTickMs = now;
+}
+
+Widget statTile(string label, string value, string detail) @safe
+{
+    return hintSurface(
+        VStack(
+            Label(label, LabelStyle.caption),
+            Label(value, LabelStyle.headline),
+            Label(detail, LabelStyle.secondary)
+        ).spacing(2).padding(12),
+        SurfaceRole.card, true, 10f
+    ).minWidth(150);
 }
 
 Widget buildRetraceRoot(ref RetraceSession s) @trusted
@@ -218,10 +258,10 @@ Widget buildRetraceRoot(ref RetraceSession s) @trusted
         Card(
             VStack(
                 HStack(
-                    MetricStatCard("Queued", format("%u", s.queue.pendingCount()), "stale references"),
-                    MetricStatCard("Updated", format("%u", s.queue.doneCount()), s.dryRun.value ? "dry-run" : "written to snapshot"),
-                    MetricStatCard("Batch size", format("%u", s.queue.batchSize), "per background tick"),
-                    MetricStatCard("Polls", format("%u", s.queue.polls), "reprioritized"),
+                    statTile("Queued", format("%u", s.queue.pendingCount()), "stale references"),
+                    statTile("Updated", format("%u", s.queue.doneCount()), s.dryRun.value ? "dry-run" : "written to snapshot"),
+                    statTile("Batch size", format("%u", s.queue.batchSize), "per background tick"),
+                    statTile("Polls", format("%u", s.queue.polls), "reprioritized"),
                     Spacer()
                 ).spacing(8),
                 HStack(
@@ -230,6 +270,8 @@ Widget buildRetraceRoot(ref RetraceSession s) @trusted
                         () @trusted { auto g = gSession; g.dryRun = !g.dryRun.value; g.bump(); }),
                     StyledButton(s.running.value ? "Pause" : "Run in background", ButtonVariant.accent,
                         () @trusted { doStart(); }),
+                    Label(s.workerBusy ? "● Working: " ~ s.activity
+                        : s.running.value ? "● Running (one batch per second)" : "○ Idle", LabelStyle.secondary),
                     Spacer()
                 ).spacing(8)
             ).spacing(8)
