@@ -1,0 +1,20 @@
+# Allow-list .gitignore
+*
+!.gitignore
+!dub.sdl
+!dub.selections.json
+!VERSION
+!help.kdl
+!README.md
+!CHANGELOG.adoc
+!LICENSE
+!AGENTS.md
+!assets/
+!assets/icons/
+!assets/icons/*.svg
+!docs/
+!docs/**
+!source/
+!source/**
+!source/retrace/
+!source/retrace/**

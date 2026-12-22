@@ -1,0 +1,14 @@
+command "retrace" {
+    title "Retrace"
+    summary "Repair stale MRU and recent-file references after folders are renamed."
+    description "Retrace finds recent-item references that still point at a folder's old path and rewrites them to the new path. It works in batches of 10-20 on a background schedule, and moves a polled entry and its subtree to the front of the queue. Scans read the live profile read-only; writes only happen inside an offline snapshot, and dry-run is the default."
+    topic "commands" {
+        summary "Subcommands"
+        inline #true
+        topic "snapshot" { summary "Copy MRU stores into an offline snapshot folder"; content "retrace snapshot --snapshot <dir>" }
+        topic "scan" { summary "List stale references in a snapshot"; content "retrace scan --snapshot <dir> --map <old> <new>" }
+        topic "run" { summary "Process the queue in batches (dry-run unless --apply)"; content "retrace run --snapshot <dir> --map <old> <new> [--batch 15] [--apply] [--poll <path>]" }
+        topic "daemon" { summary "Process one batch per second until the queue is empty"; content "retrace daemon --snapshot <dir> --map <old> <new> [--apply]" }
+        topic "gui" { summary "Open the Retrace window (windowed build)"; content "retrace gui" }
+    }
+}

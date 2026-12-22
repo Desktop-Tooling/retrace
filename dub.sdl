@@ -1,0 +1,47 @@
+name "retrace"
+description "Retrace: background daemon that repairs stale MRU and recent-file references after folders are renamed (D + Dew/DUI + tgc)"
+authors "Desktop-Tooling"
+copyright "Copyright (c) 2026, Desktop-Tooling"
+license "MIT"
+version "0.1.0"
+
+stringImportPaths "."
+sourcePaths "source"
+importPaths "source"
+
+dependency "prohelp" version="~>0.8.0"
+dependency "tgc" version="~>0.2.0"
+
+libs "advapi32" "shell32" "ole32" platform="windows"
+
+configuration "application" {
+	targetType "executable"
+	targetPath "bin"
+	targetName "retrace"
+	mainSourceFile "source/app.d"
+	versions "Tgc_default" "DewHeadless"
+	excludedSourceFiles "source/retrace/ui.d" "source/retrace/host.d"
+}
+
+configuration "unittest" {
+	targetType "executable"
+	targetPath "bin"
+	mainSourceFile "source/app.d"
+	versions "Tgc_default" "DewHeadless"
+	excludedSourceFiles "source/retrace/ui.d" "source/retrace/host.d"
+}
+
+configuration "windowed" {
+	targetType "executable"
+	targetPath "bin"
+	targetName "retrace-gui"
+	mainSourceFile "source/app.d"
+	versions "Tgc_default" "RetraceWindowed"
+	dependency "dui" repository="git+https://github.com/dlang-supplemental/dui.git" version="04ac1b0665d97a9ce480c16ed99a200f30e07714"
+	dependency "dew" version="~>0.1.23"
+	subConfiguration "dew" "gpu"
+	dependency "glfw-d" version="~>1.1.2"
+	dependency "vello-d" version="~>0.1.8"
+	lflags "/SUBSYSTEM:WINDOWS" "/ENTRY:wmainCRTStartup" "/LIBPATH:$VELLO_BRIDGE_DIR" platform="windows"
+	libs "vello_bridge" "userenv" "ws2_32" "bcrypt" "ntdll" "kernel32" "user32" "gdi32" platform="windows"
+}
