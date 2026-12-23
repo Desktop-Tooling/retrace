@@ -3,8 +3,8 @@
 	"versions": {
 		"bindbc-loader": "1.1.5",
 		"bindbc-wgpu": "0.27.0",
-		"dew": "0.1.23",
-		"dui": "0.2.0",
+		"dew": "0.1.24",
+		"dui": "0.3.0",
 		"glfw-d": "1.1.2",
 		"kdl": "0.2.1",
 		"prohelp": "0.8.0",
