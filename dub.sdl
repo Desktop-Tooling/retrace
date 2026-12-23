@@ -19,6 +19,7 @@ configuration "application" {
 	targetPath "bin"
 	targetName "retrace"
 	mainSourceFile "source/app.d"
+	sourceFiles "assets/icons/retrace.res" platform="windows"
 	versions "Tgc_default" "DewHeadless"
 	excludedSourceFiles "source/retrace/ui.d" "source/retrace/host.d"
 }
@@ -36,6 +37,7 @@ configuration "windowed" {
 	targetPath "bin"
 	targetName "retrace-gui"
 	mainSourceFile "source/app.d"
+	sourceFiles "assets/icons/retrace.res" platform="windows"
 	versions "Tgc_default" "RetraceWindowed"
 	dependency "dui" repository="git+https://github.com/dlang-supplemental/dui.git" version="04ac1b0665d97a9ce480c16ed99a200f30e07714"
 	dependency "dew" version="~>0.1.23"

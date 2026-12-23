@@ -1,0 +1,5 @@
+// Icon resources for retrace.exe and retrace-gui.exe.
+// ID 1 is the Explorer, shortcut and taskbar icon (lowest numeric ID wins).
+// GLFW_ICON is the name GLFW's window class loads for the title-bar and taskbar icon.
+1 ICON "retrace.ico"
+GLFW_ICON ICON "retrace.ico"

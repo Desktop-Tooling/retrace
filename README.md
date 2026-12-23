@@ -39,3 +39,5 @@ Build the window with `dub build -c windowed` (set `VELLO_BRIDGE_DIR` to the vel
 ## Logo
 
 `assets/icons/retrace-mark.svg` (app tile), `retrace-glyph.svg` and `retrace-glyph-mono.svg`.
+
+`assets/icons/retrace.ico` holds 16, 24, 32, 48, 64, 128 and 256 px frames (the glyph for 16 and 24 px, the tile from 32 px up). `retrace.rc` and `retrace.res` embed it in `retrace.exe` and `retrace-gui.exe` as the exe icon (resource ID 1) and the `GLFW_ICON` window-class icon. The window also sets its own title-bar and taskbar icon at startup. Regenerate the icon and resource with `pwsh tools/make-icon.ps1` (needs Inkscape, ImageMagick and the Windows SDK `rc.exe`).

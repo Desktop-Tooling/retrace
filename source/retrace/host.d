@@ -25,8 +25,21 @@ version (RetraceWindowed)
     import std.utf : encode;
     version (Windows)
     {
-        import core.sys.windows.windows : GetModuleHandleA, HWND;
+        import core.sys.windows.windows : GetModuleHandleA, HWND, HINSTANCE, LPCWSTR, LPARAM,
+            LoadImageW, SendMessageW, GetSystemMetrics, WM_SETICON, ICON_BIG, ICON_SMALL,
+            IMAGE_ICON, SM_CXICON, SM_CYICON, SM_CXSMICON, SM_CYSMICON;
         extern (C) HWND glfwGetWin32Window(GLFWwindow* window);
+
+        /// Sets the title-bar and taskbar icon from the icon embedded in the exe (resource ID 1, see assets/icons/retrace.rc).
+        private void applyWindowIcon(HWND hwnd) @trusted nothrow @nogc
+        {
+            auto inst = cast(HINSTANCE) GetModuleHandleA(null);
+            auto res = cast(LPCWSTR) cast(size_t) 1;
+            auto big = LoadImageW(inst, res, IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+            auto small = LoadImageW(inst, res, IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+            if (big !is null) SendMessageW(hwnd, WM_SETICON, ICON_BIG, cast(LPARAM) big);
+            if (small !is null) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, cast(LPARAM) small);
+        }
     }
 
     private struct CbCtx
@@ -63,6 +76,8 @@ version (RetraceWindowed)
         scope (exit) glfwDestroyWindow(window);
 
         auto gpu = new VelloRenderBackend();
+        version (Windows)
+            applyWindowIcon(glfwGetWin32Window(window));
         version (Windows)
             gpu.attach(cast(void*) glfwGetWin32Window(window), cast(void*) GetModuleHandleA(null), winW, winH);
         if (!gpu.attached) return 1;

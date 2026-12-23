@@ -18,3 +18,8 @@
 !source/**
 !source/retrace/
 !source/retrace/**
+!assets/icons/*.ico
+!assets/icons/*.rc
+!assets/icons/*.res
+!tools/
+!tools/*.ps1
